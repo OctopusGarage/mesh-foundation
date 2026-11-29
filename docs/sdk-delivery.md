@@ -88,8 +88,8 @@ it is not a snapshot selection mechanism. Published versions cannot be replaced.
 
 ## Prepare and publish
 
-1. Update the shared workspace version and every exact internal version together;
-   regenerate Cargo.lock without unrelated dependency updates. Update changelog
+1. Update the shared package version and exact internal dependency requirements in
+   the root Cargo.toml. Regenerate Cargo.lock without unrelated dependency updates. Update changelog
    and consumer migration notes. Verify publishing authority for each crate.
 2. Run `python3 scripts/sdk.py check --tag vX.Y.Z` with the candidate tag,
    the SDK tests and dependency security checks. Inspect package contents and run:

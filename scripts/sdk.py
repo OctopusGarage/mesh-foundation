@@ -10,13 +10,22 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "https://github.com/OctopusGarage/mesh-foundation.git"
 
 
-PACKAGES = {"mesh-foundation-" + name for name in
-            ("identity", "storage", "e2ee", "connect", "replication", "blob", "mailbox")}
+PACKAGE_PREFIX = "mesh-foundation-"
+PRODUCTION_DEPENDENCIES = {
+    "identity": set(),
+    "storage": set(),
+    "e2ee": set(),
+    "connect": {"identity"},
+    "replication": {"connect"},
+    "blob": {"connect"},
+    "mailbox": {"replication", "storage"},
+}
+PACKAGES = {PACKAGE_PREFIX + name for name in PRODUCTION_DEPENDENCIES}
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:alpha|beta|rc)\.(?:0|[1-9][0-9]*))?")
 
 
 def validate(packages, tag=None):
-    if {p["name"] for p in packages} != PACKAGES or len(packages) != 7:
+    if {p["name"] for p in packages} != PACKAGES or len(packages) != len(PACKAGES):
         raise ValueError("expected exactly the seven mesh-foundation packages")
     versions = {p["version"] for p in packages}
     if len(versions) != 1 or any(p["publish"] != ["crates-io"] for p in packages):
@@ -25,9 +34,16 @@ def validate(packages, tag=None):
     if not VERSION.fullmatch(version) or (tag is not None and tag != f"v{version}"):
         raise ValueError(f"expected release tag v{version}, got {tag}")
     for package in packages:
+        name = package["name"].removeprefix(PACKAGE_PREFIX)
         for dependency in package["dependencies"]:
-            if dependency["name"] in PACKAGES and dependency["req"] != f"={version}":
+            dependency_name = dependency["name"]
+            if dependency_name not in PACKAGES:
+                continue
+            if dependency["req"] != f"={version}":
                 raise ValueError("internal dependencies must pin the exact workspace version")
+            target = dependency_name.removeprefix(PACKAGE_PREFIX)
+            if dependency["kind"] != "dev" and target not in PRODUCTION_DEPENDENCIES[name]:
+                raise ValueError(f"production dependency {name} -> {target} requires an architecture decision")
     return version
 
 

@@ -109,6 +109,10 @@ async fn complementary_sources_retry_and_resume_from_disk() {
                 requests: &requests,
             },
             Source {
+                chunks: &[(0, b"a")],
+                requests: &requests,
+            },
+            Source {
                 chunks: &[(0, b"ab")],
                 requests: &requests,
             },
@@ -129,6 +133,10 @@ async fn complementary_sources_retry_and_resume_from_disk() {
     assert!(events.borrow().contains(&DownloadEvent::SourceRejected {
         index: 0,
         reason: ChunkRejection::HashMismatch,
+    }));
+    assert!(events.borrow().contains(&DownloadEvent::SourceRejected {
+        index: 0,
+        reason: ChunkRejection::WrongLength,
     }));
     assert!(!events.borrow().contains(&DownloadEvent::Verified));
     events.borrow_mut().clear();

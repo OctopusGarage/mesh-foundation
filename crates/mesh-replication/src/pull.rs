@@ -112,40 +112,13 @@ pub async fn pull_missing_observed<Fetch, Commit>(
     remote: &CompleteInventory,
     local: &CompleteInventory,
     limits: PullLimits,
-    mut fetch: impl AsyncFnMut(&[EventId], usize) -> Result<Vec<Record>, Fetch>,
-    mut commit: impl FnMut(&[Record]) -> Result<(), Commit>,
-    mut observe: impl FnMut(PullCommitProgress),
+    fetch: impl AsyncFnMut(&[EventId], usize) -> Result<Vec<Record>, Fetch>,
+    commit: impl FnMut(&[Record]) -> Result<(), Commit>,
+    observe: impl FnMut(PullCommitProgress),
 ) -> Result<usize, PullError<Fetch, Commit>> {
-    if !limits.valid() {
-        return Err(PullError {
-            committed: 0,
-            kind: PullErrorKind::InvalidLimits,
-        });
-    }
-    let mut missing = remote.missing_from(local);
-    let mut committed = 0;
-    loop {
-        let ids: Vec<_> = missing.by_ref().take(limits.records_per_batch).collect();
-        if ids.is_empty() {
-            return Ok(committed);
-        }
-        let fail = |kind| PullError { committed, kind };
-        let records = fetch(&ids, limits.bytes_per_batch)
-            .await
-            .map_err(|error| fail(PullErrorKind::Fetch(error)))?;
-        commit_batch(
-            &ids,
-            &records,
-            limits.bytes_per_batch,
-            committed,
-            &mut commit,
-        )?;
-        committed += records.len();
-        observe(PullCommitProgress {
-            batch_records: records.len(),
-            committed_records: committed,
-        });
-    }
+    pull_batches(remote, local, limits, None, fetch, commit, observe)
+        .await
+        .map(|progress| progress.committed)
 }
 
 pub(crate) fn commit_batch<Fetch, Commit>(
@@ -234,41 +207,62 @@ pub async fn pull_missing_bounded<Fetch, Commit>(
     local: &CompleteInventory,
     batch: PullLimits,
     turn: PullTurnLimits,
+    fetch: impl AsyncFnMut(&[EventId], usize) -> Result<Vec<Record>, Fetch>,
+    commit: impl FnMut(&[Record]) -> Result<(), Commit>,
+) -> Result<PullProgress, PullError<Fetch, Commit>> {
+    pull_batches(remote, local, batch, Some(turn), fetch, commit, |_| {}).await
+}
+
+async fn pull_batches<Fetch, Commit>(
+    remote: &CompleteInventory,
+    local: &CompleteInventory,
+    batch: PullLimits,
+    turn: Option<PullTurnLimits>,
     mut fetch: impl AsyncFnMut(&[EventId], usize) -> Result<Vec<Record>, Fetch>,
     mut commit: impl FnMut(&[Record]) -> Result<(), Commit>,
+    mut observe: impl FnMut(PullCommitProgress),
 ) -> Result<PullProgress, PullError<Fetch, Commit>> {
-    let mut progress = PullProgress::default();
-    if !batch.valid() || !turn.valid() {
+    if !batch.valid() || turn.is_some_and(|turn| !turn.valid()) {
         return Err(PullError {
             committed: 0,
             kind: PullErrorKind::InvalidLimits,
         });
     }
-    let mut missing = remote.missing_from(local).peekable();
+    let mut progress = PullProgress::default();
+    let mut missing = remote.missing_from(local);
     loop {
-        if missing.peek().is_none() {
-            progress.complete = true;
-            return Ok(progress);
-        }
-        if turn.exhausted(progress.committed, progress.bytes, progress.requests) {
-            return Ok(progress);
-        }
-        let ids: Vec<_> = missing
-            .by_ref()
-            .take(
+        let (count, budget) = if let Some(turn) = turn {
+            if turn.exhausted(progress.committed, progress.bytes, progress.requests) {
+                progress.complete = missing.next().is_none();
+                return Ok(progress);
+            }
+            (
                 batch
                     .records_per_batch
                     .min(turn.records - progress.committed),
+                batch.bytes_per_batch.min(turn.bytes - progress.bytes),
             )
-            .collect();
-        let budget = batch.bytes_per_batch.min(turn.bytes - progress.bytes);
-        progress.requests += 1;
+        } else {
+            (batch.records_per_batch, batch.bytes_per_batch)
+        };
+        let ids: Vec<_> = missing.by_ref().take(count).collect();
+        if ids.is_empty() {
+            progress.complete = true;
+            return Ok(progress);
+        }
         let records = fetch(&ids, budget).await.map_err(|error| PullError {
             committed: progress.committed,
             kind: PullErrorKind::Fetch(error),
         })?;
         commit_batch(&ids, &records, budget, progress.committed, &mut commit)?;
-        progress.bytes += records.iter().map(|r| r.body.len()).sum::<usize>();
+        if turn.is_some() {
+            progress.bytes += records.iter().map(|r| r.body.len()).sum::<usize>();
+            progress.requests += 1;
+        }
         progress.committed += records.len();
+        observe(PullCommitProgress {
+            batch_records: records.len(),
+            committed_records: progress.committed,
+        });
     }
 }

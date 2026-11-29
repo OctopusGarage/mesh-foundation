@@ -1,3 +1,4 @@
+use crate::sparse::{ChunkIntegrityError, ChunkSpec};
 use crate::{ChunkStore, SparseBlobReceiver, SparseReceiveError};
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use std::{future::Future, num::NonZeroUsize};
@@ -62,15 +63,6 @@ impl SparseBlobReceiver<'_> {
         observe: impl Fn(DownloadEvent),
     ) -> Result<(), DownloadError<S::Error>> {
         let observe = &observe;
-        let layout = self.layout;
-        let hashes = self.hashes;
-        let fetch = |index: u32| {
-            let length = layout
-                .chunk_len(index)
-                .expect("index from validated layout");
-            fetch_chunk(sources, index, length, hashes[index as usize], observe)
-        };
-
         let mut next = 0;
         let mut unavailable = None;
         let mut requests = FuturesUnordered::new();
@@ -79,7 +71,8 @@ impl SparseBlobReceiver<'_> {
                 let Some(index) = self.missing_from(next).next() else {
                     break;
                 };
-                requests.push(fetch(index));
+                let spec = self.chunk_spec(index).expect("index from validated layout");
+                requests.push(fetch_chunk(sources, index, spec, observe));
                 next = index + 1;
             }
             // Keep healthy sources moving as slots free up. After a terminal
@@ -131,8 +124,7 @@ impl SparseBlobReceiver<'_> {
 async fn fetch_chunk<P: ChunkSource>(
     sources: &[P],
     index: u32,
-    length: u32,
-    expected_hash: [u8; 32],
+    spec: ChunkSpec,
     observe: &impl Fn(DownloadEvent),
 ) -> (u32, Option<Vec<u8>>) {
     let start = (index as usize).checked_rem(sources.len()).unwrap_or(0);
@@ -140,11 +132,13 @@ async fn fetch_chunk<P: ChunkSource>(
         if !source.has_chunk(index) {
             continue;
         }
-        let reason = match source.fetch(index, length).await {
+        let reason = match source.fetch(index, spec.length).await {
             Err(_) => ChunkRejection::FetchFailed,
-            Ok(bytes) if bytes.len() != length as usize => ChunkRejection::WrongLength,
-            Ok(bytes) if crate::chunk_hash(&bytes) != expected_hash => ChunkRejection::HashMismatch,
-            Ok(bytes) => return (index, Some(bytes)),
+            Ok(bytes) => match spec.check(&bytes) {
+                Ok(()) => return (index, Some(bytes)),
+                Err(ChunkIntegrityError::WrongLength) => ChunkRejection::WrongLength,
+                Err(ChunkIntegrityError::HashMismatch) => ChunkRejection::HashMismatch,
+            },
         };
         observe(DownloadEvent::SourceRejected { index, reason });
     }

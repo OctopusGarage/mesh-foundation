@@ -32,11 +32,28 @@ class ReleasePolicyTests(unittest.TestCase):
 
     def test_internal_dependencies_require_exact_matching_versions(self):
         ps = packages()
-        ps[3]['dependencies'] = [dict(name=ps[0]['name'], req='*')]
+        ps[3]['dependencies'] = [dict(name=ps[0]['name'], req='*', kind=None)]
         with self.assertRaises(ValueError):
             sdk.validate(ps)
         ps[3]['dependencies'][0]['req'] = '=0.1.0-alpha.1'
         sdk.validate(ps)
+
+    def test_production_dependencies_follow_the_sdk_layers(self):
+        ps = {p['name'].removeprefix('mesh-foundation-'): p for p in packages()}
+        dependency = dict(name=ps['identity']['name'], req='=0.1.0-alpha.1',
+                          kind='dev', rename='arbitrary-alias', target='cfg(windows)')
+        ps['mailbox']['dependencies'] = [dependency]
+        sdk.validate(list(ps.values()))
+
+        for kind in (None, 'build'):
+            dependency['kind'] = kind
+            with self.assertRaisesRegex(ValueError, 'mailbox.*identity'):
+                sdk.validate(list(ps.values()))
+
+        ps['connect']['dependencies'] = [dependency]
+        ps['mailbox']['dependencies'] = []
+        dependency['kind'] = None
+        sdk.validate(list(ps.values()))
 
 
 if __name__ == '__main__':
