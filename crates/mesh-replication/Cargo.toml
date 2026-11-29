@@ -17,12 +17,12 @@ test-observability = []
 
 [dependencies]
 sha2 = "0.10"
-mesh-connect = { package = "mesh-foundation-connect", version = "=0.1.0-alpha.3", path = "../mesh-connect", optional = true, default-features = false }
+mesh-connect = { workspace = true, optional = true }
 
 tokio = { version = "1", features = ["io-util"], optional = true }
 
 [dev-dependencies]
-mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.3", path = "../mesh-identity" }
+mesh-identity = { workspace = true }
 rusqlite = { version = "0.42", features = ["bundled"] }
 tempfile = "3"
 hex = "0.4"
