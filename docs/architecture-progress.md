@@ -22,11 +22,22 @@
   case and found no behavioral blockers.
 - See [ADR 0002](adr/0002-replication-pull-loop.md).
 
+## Batch 3 — Canonical blob chunk integrity
+
+- Use one manifest-backed length and digest rule for source retries, direct
+  acceptance and staged verification. Keep the sparse receiver's layout and
+  hashes private.
+- Test distinct wrong-length and wrong-digest diagnostics before retrying
+  another source and resuming from staged data.
+- Independent review identified a cross-manifest gap in the proposed verified
+  handoff. Keep acceptance as the checked write path. See
+  [ADR 0003](adr/0003-blob-chunk-integrity.md).
+
 ## Prioritized backlog
 
 | Priority | Work | Qualification |
 | --- | --- | --- |
-| P1 | Assess mailbox core/profile boundary enforcement. | Check whether the existing source rule can recognize grouped imports without a new parser dependency. |
+| P2 | Replace the mailbox core/profile source heuristic with a structural rule. | Pending tooling decision. The regex can miss grouped imports. A second partial parser has maintenance costs and limited coverage. Select an AST tool or a Rust visibility design when one can cover the supported module paths. |
 | P2 | Evaluate convergence between driver and persistent reader turn orchestration. | Pending design decision. Demonstrate common progress and commit semantics with the in-memory and SQL consumers before moving policy. |
 | P2 | Qualify candidate stateful storage and crypto consolidations. | Pending compatibility decision. Preserve existing wire domains, checkpoint encodings, atomicity and journal replay fixtures. |
 | P3 | Assess typed error and I/O diagnostic consistency per crate. | Preserve public variants and causal errors. Use existing test and operational evidence to select specific paths. |

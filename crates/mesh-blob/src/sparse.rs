@@ -25,6 +25,29 @@ pub enum ChunkAcceptance {
     AlreadyStored,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct ChunkSpec {
+    pub(crate) length: u32,
+    hash: [u8; 32],
+}
+
+pub(crate) enum ChunkIntegrityError {
+    WrongLength,
+    HashMismatch,
+}
+
+impl ChunkSpec {
+    pub(crate) fn check(self, bytes: &[u8]) -> Result<(), ChunkIntegrityError> {
+        if bytes.len() != self.length as usize {
+            return Err(ChunkIntegrityError::WrongLength);
+        }
+        if chunk_hash(bytes) != self.hash {
+            return Err(ChunkIntegrityError::HashMismatch);
+        }
+        Ok(())
+    }
+}
+
 /// Receive independent plaintext chunks in any order after transport
 /// authentication and, for encrypted content, after decryption. The caller
 /// authenticates the manifest and owns peer selection and publication.
@@ -55,9 +78,9 @@ pub enum ChunkAcceptance {
 /// receiver.verify(&mut store).unwrap();
 /// ```
 pub struct SparseBlobReceiver<'a> {
-    pub(crate) layout: BlobLayout,
+    layout: BlobLayout,
     checksum: [u8; 32],
-    pub(crate) hashes: &'a [[u8; 32]],
+    hashes: &'a [[u8; 32]],
     present: Vec<bool>,
     stored_chunks: u32,
 }
@@ -105,16 +128,22 @@ impl<'a> SparseBlobReceiver<'a> {
             .filter_map(|(index, present)| (!present).then_some(index as u32))
     }
 
+    pub(crate) fn chunk_spec(&self, index: u32) -> Result<ChunkSpec, FileError> {
+        Ok(ChunkSpec {
+            length: self.layout.chunk_len(index)?,
+            hash: self.hashes[index as usize],
+        })
+    }
+
     fn check(&self, index: u32, bytes: &[u8]) -> Result<(), FileError> {
-        if bytes.len() != self.layout.chunk_len(index)? as usize {
-            return Err(FileError::Malformed(
-                "chunk length differs from layout".into(),
-            ));
-        }
-        if chunk_hash(bytes) != self.hashes[index as usize] {
-            return Err(FileError::ChunkHashMismatch(index));
-        }
-        Ok(())
+        self.chunk_spec(index)?
+            .check(bytes)
+            .map_err(|error| match error {
+                ChunkIntegrityError::WrongLength => {
+                    FileError::Malformed("chunk length differs from layout".into())
+                }
+                ChunkIntegrityError::HashMismatch => FileError::ChunkHashMismatch(index),
+            })
     }
 
     /// Rebuild sparse progress by checking staged bytes against this manifest.
