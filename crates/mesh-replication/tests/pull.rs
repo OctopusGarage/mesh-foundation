@@ -156,7 +156,11 @@ async fn bounded_turn_reports_more_and_resumes_from_committed_inventory() {
             records_per_batch: 50,
             bytes_per_batch: 1024,
         },
-        PullTurnLimits::default(),
+        PullTurnLimits {
+            records: 1,
+            bytes: 1,
+            requests: 1,
+        },
         async |ids, _| {
             Ok::<_, ()>(
                 ids.iter()
@@ -432,4 +436,46 @@ async fn cancelled_turn_resumes_using_durably_committed_ids() {
     .unwrap();
     assert_eq!(result.committed, 1);
     assert!(result.complete);
+}
+
+#[tokio::test]
+async fn observed_drain_keeps_per_batch_budgets_past_the_default_turn() {
+    let ids: Vec<_> = (0..9).map(|id| [id; 32]).collect();
+    let remote = CompleteInventory::from_ids(&ids, ids.len()).unwrap();
+    let mut committed = Vec::new();
+    let mut observed = Vec::new();
+    let count = pull_missing_observed(
+        &remote,
+        &inventory(&[]),
+        PullLimits {
+            records_per_batch: 1,
+            bytes_per_batch: 1024 * 1024,
+        },
+        async |ids, budget| {
+            assert_eq!(budget, 1024 * 1024);
+            Ok::<_, ()>(vec![Record {
+                id: ids[0],
+                body: vec![0; budget],
+            }])
+        },
+        |records| {
+            committed.push(records[0].id);
+            Ok::<_, ()>(())
+        },
+        |event| observed.push(event),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(count, ids.len());
+    assert_eq!(committed, ids);
+    assert_eq!(
+        observed,
+        (1..=ids.len())
+            .map(|committed_records| PullCommitProgress {
+                batch_records: 1,
+                committed_records
+            })
+            .collect::<Vec<_>>()
+    );
 }
