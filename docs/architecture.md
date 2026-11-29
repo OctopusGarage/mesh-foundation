@@ -24,6 +24,21 @@ The feature-isolation matrix separately verifies feature combinations.
 Test and example dependencies include peer identities and local transports.
 They serve as consumers of the public interfaces.
 
+## Module dependency map
+
+The arrows show production modules that consume other mechanisms in their
+crate. Child modules that implement a parent's private details appear together.
+
+| Crate | Principal module edges |
+| --- | --- |
+| Identity | `account → device` for certificate verification. Both use root key generation. |
+| Connect | `handshake → session`. The signed `discovery::announce → capability` edge validates advertised versions. Frame and session share root transport limits and errors. |
+| E2EE | `sender_key → ratchet` for shared key derivation and nonce handling. `ratchet::state → ratchet::kdf`. Sender checkpoint encoding is local to `sender_key`. |
+| Storage | `record_log → root crypto primitives`. |
+| Replication | `driver → range, pull` and `reader → range, pull`. `history → pull::Record`. `inventory_session → session, pull framing limit`. `pull::session → pull, session`. Range and batch selection consume root ID and inventory types. |
+| Mailbox | `client → model, ports`. `delta → model` and `ports → model`. `wire → client, model, ports, rpc`. `service → rpc, model, ports`. `spool → capacity, delta, model, ports`. `rpc → model`. |
+| Blob | `session → download::ChunkSource`. `download → sparse` for manifest checks and staging. `sparse → receive` for layout and final verification. |
+
 ## Mechanisms and state ownership
 
 | Owner | Modules and state | Host responsibilities |
