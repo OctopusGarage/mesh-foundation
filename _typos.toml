@@ -1,0 +1,5 @@
+[default.extend-words]
+# Double Ratchet header field for previous chain length.
+pn = "pn"
+# Hexadecimal fixture strings contain this literal word fragment.
+abd = "abd"

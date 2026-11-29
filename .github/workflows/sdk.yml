@@ -1,0 +1,191 @@
+name: SDK
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      create_draft_release:
+        description: Create a draft source release (run on an existing version tag)
+        type: boolean
+        default: false
+
+concurrency:
+  group: sdk-${{ github.event_name }}-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.run_id || 'candidate' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install repository toolchain
+        shell: bash
+        run: |
+          rustup show active-toolchain
+          rustup component add rustfmt clippy
+      - run: rustc --version
+      - run: python -m unittest discover -s scripts -p "test_*.py"
+      - run: python scripts/sdk.py check
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --all-features --all-targets
+      - run: cargo test --locked --workspace --all-features --doc
+      - run: cargo test --locked --workspace --no-default-features
+      - run: cargo test --locked -p mesh-foundation-mailbox --no-default-features --features wire
+      - run: cargo test --locked -p mesh-foundation-mailbox --no-default-features --features spool
+      - run: cargo run --locked -p mesh-foundation-mailbox --no-default-features --example typed_mailbox
+      - run: cargo run --locked -p mesh-foundation-mailbox --no-default-features --features spool --example opaque_mailbox
+      - run: cargo test --locked -p mesh-foundation-connect --no-default-features
+      - run: cargo test --locked -p mesh-foundation-replication --no-default-features
+      - run: cargo run --locked -p mesh-foundation-identity --example device_identity
+      - run: cargo run --locked -p mesh-foundation-replication --no-default-features --example inventory
+      - run: cargo run --locked -p mesh-foundation-replication --no-default-features --example bounded_sync
+      - run: cargo test --locked -p mesh-foundation-replication --example sqlite_sync
+      - run: cargo run --locked -p mesh-foundation-replication --example sqlite_sync
+      - run: cargo test --locked -p mesh-foundation-replication --features mesh-connect --example persistent_peer
+      - run: cargo run --locked -p mesh-foundation-replication --features mesh-connect --example persistent_peer
+      - name: Build API documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --all-features --no-deps
+      - run: cargo test --locked -p mesh-foundation-replication --no-default-features --features mesh-connect
+
+      - run: cargo test --locked -p mesh-foundation-blob --no-default-features --features mesh-connect
+
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-llvm-cov@0.8.7,cargo-machete@0.9.2,typos@1.47.2,shellcheck@0.11.0
+      - name: Install verified actionlint binary
+        shell: bash
+        run: |
+          scanner_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$scanner_dir/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $scanner_dir/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$scanner_dir/actionlint.tar.gz" -C "$scanner_dir" actionlint
+          echo "$scanner_dir" >> "$GITHUB_PATH"
+      - name: Check workflows, scripts, spelling and dependency declarations
+        run: bash scripts/verify.sh tooling
+      - name: Check workspace and changed-line coverage
+        shell: bash
+        env:
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          rustup component add llvm-tools-preview
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          patch_args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            test -n "$COVERAGE_BASE"
+            patch_args=(--base "$COVERAGE_BASE" --min-patch 80)
+          fi
+          bash scripts/verify.sh coverage "${patch_args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && hashFiles('target/coverage/rust/lcov.info') != '' }}
+        with:
+          name: sdk-coverage-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/coverage/rust/lcov.info
+          if-no-files-found: error
+          retention-days: 14
+
+  network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the optimized peer fixture
+        run: cargo build --locked --release -p mesh-foundation-replication --features mesh-connect --example persistent_peer
+      - name: Verify performance, weak-network recovery and routed IPv4 sync
+        run: |
+          sudo -- sh scripts/network-regression.sh \
+            "$PWD/target/release/examples/persistent_peer" "$PWD/target/network-regression"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && hashFiles('target/network-regression/**') != '' }}
+        with:
+          name: sdk-network-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/network-regression/
+          if-no-files-found: error
+          retention-days: 14
+
+  source:
+    if: github.ref_type == 'tag'
+    needs: [verify, quality, network]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release source and build archive
+        shell: bash
+        run: |
+          python scripts/sdk.py check --tag "$GITHUB_REF_NAME"
+          git merge-base --is-ancestor HEAD origin/main
+          mkdir -p release
+          git archive --format=tar.gz --prefix="mesh-foundation-$GITHUB_REF_NAME/" \
+            --output="release/mesh-foundation-$GITHUB_REF_NAME.tar.gz" HEAD
+          git rev-parse HEAD > release/COMMIT
+          cd release
+          sha256sum "mesh-foundation-$GITHUB_REF_NAME.tar.gz" COMMIT > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mesh-foundation-${{ github.ref_name }}
+          path: release/
+          if-no-files-found: error
+
+  draft-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.create_draft_release && github.ref_type == 'tag'
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mesh-foundation-${{ github.ref_name }}
+          path: release
+      - name: Verify assets and create draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS
+          test "$(cat COMMIT)" = "$RELEASE_SHA"
+          printf 'Source release for commit %s.\n\nReview CHANGELOG.md and add compatibility and migration notes before publishing.\n' "$RELEASE_SHA" > notes.md
+          prerelease=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$RELEASE_TAG" --verify-tag --draft "${prerelease[@]}" \
+            --title "Mesh Foundation $RELEASE_TAG" --notes-file notes.md \
+            "mesh-foundation-$RELEASE_TAG.tar.gz" COMMIT SHA256SUMS

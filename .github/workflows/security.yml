@@ -1,0 +1,86 @@
+name: Dependency security
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'push' && github.run_id || 'candidate' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install repository toolchain
+        run: rustup show active-toolchain
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.23.0 --locked --no-default-features
+      - name: Check RustSec advisories
+        run: cargo audit
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Rust dependency policy
+        shell: bash
+        run: |
+          version=0.22.1
+          package="cargo-deny-${version}-x86_64-unknown-linux-musl"
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          archive="$stage/$package.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --output "$archive" "https://github.com/EmbarkStudios/cargo-deny/releases/download/${version}/${package}.tar.gz"
+          printf '%s  %s\n' '13f7e825e9cb811c2f8de63f29b0f45851dfb53004029f0f2501af524728364d' "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$stage" -- "$package/cargo-deny"
+          "$stage/$package/cargo-deny" --locked --all-features check licenses bans sources
+  dependency-review:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          base-ref: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          head-ref: ${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha }}
+          fail-on-severity: high
+  secret-scan:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history for secrets
+        shell: bash
+        run: |
+          version=8.30.1
+          asset="gitleaks_${version}_linux_x64.tar.gz"
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          archive="$stage/$asset"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --output "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${asset}"
+          printf '%s  %s\n' '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$stage" -- gitleaks
+          printf '[extend]\nuseDefault = true\n' > "$stage/gitleaks.toml"
+          "$stage/gitleaks" git . --config "$stage/gitleaks.toml" \
+            --gitleaks-ignore-path "$stage" --ignore-gitleaks-allow --redact=100

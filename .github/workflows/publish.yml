@@ -1,0 +1,75 @@
+name: Publish crates.io
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing reviewed version tag (for example v0.1.0-alpha.1)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: crates-io-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: crates-io
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: release-source
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: release-source
+      - name: Check out trusted release policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: delivery-policy
+          persist-credentials: false
+          sparse-checkout: scripts/release_checks.py
+          sparse-checkout-cone-mode: false
+      - name: Validate release source and successful SDK matrix
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse --verify --end-of-options "refs/tags/$RELEASE_TAG^{commit}")"
+          git merge-base --is-ancestor HEAD origin/main
+          test -z "$(git status --porcelain)"
+          python3 ../delivery-policy/scripts/release_checks.py "$GH_REPO" "$(git rev-parse HEAD)"
+      - name: Verify tagged SDK policy
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          rustup show active-toolchain
+          python3 scripts/sdk.py check --tag "$RELEASE_TAG"
+      - name: Test release policy
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Verify registry packages without uploading
+        run: cargo publish --workspace --dry-run --locked --registry crates-io
+      - name: Recheck SDK evidence before obtaining publishing credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 ../delivery-policy/scripts/release_checks.py "$GH_REPO" "$(git rev-parse HEAD)"
+      - name: Authenticate with crates.io Trusted Publishing
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+      - name: Publish coordinated packages
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --workspace --locked --registry crates-io
