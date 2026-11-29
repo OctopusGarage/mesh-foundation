@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.4
+
+- Centralize exact SDK dependency requirements and enforce production crate
+  dependency direction in CI.
+- Consolidate the bounded and complete replication pull loops while preserving
+  their limits, progress reporting and commit behavior.
+- Share chunk integrity checks between blob source selection and sparse staging.
+- Document crate and module responsibilities, dependency direction and state
+  ownership. Upgrade the seven coordinated crates together.
+
 ## 0.1.0-alpha.3
 
 - Add CI regression checks for loopback performance, routed IPv4 sync and
