@@ -3,9 +3,10 @@
 ## Release channels
 
 Mesh Foundation uses coordinated versions across seven `mesh-foundation-*`
-packages. All seven packages are published at `0.1.0-alpha.2`; see the
-[GitHub prerelease](https://github.com/OctopusGarage/mesh-foundation/releases/tag/v0.1.0-alpha.2). Public registry uploads expose package source
-regardless of the GitHub repository's visibility.
+packages. All seven packages are published at `0.1.0-alpha.4`; see the
+[GitHub prerelease](https://github.com/OctopusGarage/mesh-foundation/releases/tag/v0.1.0-alpha.4).
+Public registry uploads expose package source regardless of the GitHub
+repository's visibility.
 
 - **crates.io** distributes immutable source packages. docs.rs builds API docs.
 - **GitHub Releases** provide notes, source archives and checksums. They do not
@@ -19,8 +20,8 @@ After the selected version has been published:
 
 ```toml
 [dependencies]
-mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.2" }
-mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.2", default-features = false }
+mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.4" }
+mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.4", default-features = false }
 ```
 
 Rust imports remain `mesh_identity` and `mesh_replication`. Old package names are
@@ -62,9 +63,9 @@ cargo --config "$mesh_patch" tree
 
 For a Git consumer, omit `--source crates-io` (the default patches the canonical
 Git URL). Cargo honors patches only at the consuming workspace root. Local
-versions must satisfy the consumer's requirements: an exact alpha.1 dependency
-will not select an alpha.2 checkout. Use a matching checkout or temporarily
-change the consumer requirement. Keep absolute paths out of commits. Overrides
+versions must satisfy the consumer's requirements. Use a matching checkout or
+temporarily change the consumer requirement. Keep absolute paths out of commits.
+Overrides
 can change Cargo.lock; test in a clean consumer worktree and restore its original
 lockfile before validating a real unpatched upgrade.
 

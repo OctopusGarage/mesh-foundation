@@ -1,8 +1,8 @@
 # First integration
 
-The signing walkthrough uses published `0.1.0-alpha.2`. The persistent peer
-walkthrough uses the current checkout. See [delivery](sdk-delivery.md#registry-consumers)
-for exact registry pins and [migration](business-neutral-migration.md) for alpha.1 upgrades.
+Both standalone walkthroughs use the published `0.1.0-alpha.4` release. See
+[SDK delivery](sdk-delivery.md#registry-consumers) for registry pins and
+[migration](business-neutral-migration.md) for alpha.1 upgrades.
 
 ## Choose one first entry point
 
@@ -16,7 +16,7 @@ for every integration.
 | Connect an admitted peer over TCP or another ordered stream | `mesh_connect::PeerSession::connect` / `accept` | [composition](sdk-composition.md#safe-composition-order) |
 | Compare a small, already bounded complete set | `CompleteInventory` | `inventory` |
 | Sync bodies with an in-memory canonical index | `driver::SyncDriver::turn` | `bounded_sync` |
-| Sync bodies into a maintained persistent index | `reader::prepare` in alpha.2 or `reader::prepare_resuming` in the current checkout | `persistent_peer`; `sqlite_sync` for storage/failure contracts |
+| Sync bodies into a maintained persistent index | `reader::prepare_resuming` | `persistent_peer`; `sqlite_sync` for storage/failure contracts |
 | Read recent/older ordered records | `history::fetch_page` | [recent history](recent-history.md) |
 | Retrieve opaque offline records from a mailbox | `mesh_mailbox::client::sync_turn` | `typed_mailbox`; enable `wire` or `spool` only when needed |
 | Resume verified content chunks | `SparseBlobReceiver` with `ChunkSource` / `ChunkStore` | [blob composition](sdk-composition.md) |
@@ -43,7 +43,7 @@ standalone consumer and pin the published alpha:
 ```sh
 cargo new mesh-signing-demo
 cd mesh-signing-demo
-cargo add mesh-foundation-identity@=0.1.0-alpha.2 --rename mesh-identity
+cargo add mesh-foundation-identity@=0.1.0-alpha.4 --rename mesh-identity
 cat > src/main.rs <<'RS'
 use mesh_identity::device::DeviceIdentity;
 
@@ -51,11 +51,9 @@ fn main() {
     let device = DeviceIdentity::generate();
     let message = b"hello mesh";
     let signature = device.sign(message);
-    assert!(DeviceIdentity::verify(
-        &device.public().ed25519_pub,
-        message,
-        &signature,
-    ));
+    let public_key = device.public().ed25519_pub;
+    assert!(DeviceIdentity::verify(&public_key, message, &signature));
+    assert!(!DeviceIdentity::verify(&public_key, b"hello Mesh", &signature));
 }
 RS
 cargo run --locked
@@ -90,25 +88,25 @@ and assertions, not merely a successful connection.
 
 ### Use it from a separate Cargo project
 
-The same example can run as an ordinary consumer, outside this monorepo. From
-its reviewed checkout, create an isolated demo project with local path dependencies:
+Create an isolated consumer project using the example files from the release
+tag and the matching packages from crates.io.
 
 ```sh
-mesh_sdk_checkout=$(pwd)
+mesh_examples=https://raw.githubusercontent.com/OctopusGarage/mesh-foundation/v0.1.0-alpha.4/crates/mesh-replication/examples
 mesh_demo_dir=$(mktemp -d)
 mkdir -p "$mesh_demo_dir/src/support"
-cp crates/mesh-replication/examples/persistent_peer.rs "$mesh_demo_dir/src/main.rs"
-cp crates/mesh-replication/examples/support/sqlite_store.rs "$mesh_demo_dir/src/support/"
-cat > "$mesh_demo_dir/Cargo.toml" <<EOF
+curl -fsSL "$mesh_examples/persistent_peer.rs" -o "$mesh_demo_dir/src/main.rs"
+curl -fsSL "$mesh_examples/support/sqlite_store.rs" -o "$mesh_demo_dir/src/support/sqlite_store.rs"
+cat > "$mesh_demo_dir/Cargo.toml" <<'EOF'
 [package]
 name = "mesh-persistent-demo"
 version = "0.0.0"
 edition = "2024"
 [workspace]
 [dependencies]
-mesh-replication = { package = "mesh-foundation-replication", path = "$mesh_sdk_checkout/crates/mesh-replication", features = ["mesh-connect"] }
-mesh-connect = { package = "mesh-foundation-connect", path = "$mesh_sdk_checkout/crates/mesh-connect", default-features = false }
-mesh-identity = { package = "mesh-foundation-identity", path = "$mesh_sdk_checkout/crates/mesh-identity" }
+mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.4", features = ["mesh-connect"] }
+mesh-connect = { package = "mesh-foundation-connect", version = "=0.1.0-alpha.4", default-features = false }
+mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.4" }
 rusqlite = { version = "0.42", features = ["bundled"] }
 sha2 = "0.10"
 tempfile = "3"
@@ -125,9 +123,7 @@ cursor advancement, body-receive cancellation followed by fresh-session retry,
 and catchup across several bounded turns. The demo uses a
 temporary database: persistence is verified by closing and reopening it within
 the executable, not by leaving personal data behind. Choose a host-owned durable
-path and protected peer keys in your application. Use Git/release dependencies
-from the delivery guide when integrating; do not commit these machine-specific
-absolute paths into the real application's manifest.
+path and protected peer keys in your application.
 
 Use `sqlite_sync` to examine the storage mechanics separately:
 
