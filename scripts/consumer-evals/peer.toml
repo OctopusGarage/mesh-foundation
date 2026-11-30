@@ -1,0 +1,13 @@
+[package]
+name = "mesh-persistent-demo"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.4", features = ["mesh-connect"] }
+mesh-connect = { package = "mesh-foundation-connect", version = "=0.1.0-alpha.4", default-features = false }
+mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.4" }
+rusqlite = { version = "0.42", features = ["bundled"] }
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "net", "time"] }

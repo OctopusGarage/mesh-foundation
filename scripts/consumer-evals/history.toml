@@ -1,0 +1,8 @@
+[package]
+name = "mesh-history-eval"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.4" }
+tokio = { version = "1", features = ["macros", "rt"] }

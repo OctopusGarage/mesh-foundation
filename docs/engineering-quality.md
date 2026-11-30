@@ -49,6 +49,23 @@ sdk_rust_bin=$(dirname "$(rustup which --toolchain 1.99.0 cargo)")
 PATH="$sdk_rust_bin:$PATH" bash scripts/verify.sh coverage
 ```
 
+## Published consumer checks
+
+Run the standalone consumer evals with Python 3.11 or later, Cargo, access to
+crates.io, and the local release tag `v0.1.0-alpha.4`. If the tag is missing,
+fetch it with `git fetch origin tag v0.1.0-alpha.4`.
+
+```sh
+python3 scripts/consumer-evals/run.py --results target/consumer-evals/results.jsonl
+```
+
+The runner creates isolated Cargo projects, pins SDK packages to the release,
+and uses the tagged peer and Mailbox examples. The JSONL report includes each
+case's command output and verdict. A successful suite run includes three
+deliberately failing controls: stopping at an empty history page, bypassing a
+denied peer commit, and enabling the Mailbox default features. The peer check
+compares an in-memory checkpoint alongside persisted SQLite state.
+
 ## Coverage policy
 
 The Linux CI job measures line coverage for tracked Rust source under each
