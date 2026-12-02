@@ -10,6 +10,12 @@ to verify the signature and bind it to the expected device. Match the returned
 issuer against the application's trusted account and revocation state before
 granting access. See the [standalone signing example](https://github.com/OctopusGarage/mesh-foundation/blob/main/docs/getting-started.md#first-registry-integration).
 
+For device-key agreement, authenticate the peer through your protocol, then call
+`DeviceIdentity::derive_peer_key` with its X25519 public key, your protocol salt
+and HKDF info, and a caller-owned output buffer. The device keeps its private
+key and rejects non-contributory peers. Use distinct contexts for distinct
+purposes. Static agreement does not provide forward secrecy.
+
 ## Development and documentation
 
 From the workspace root:
