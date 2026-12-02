@@ -159,6 +159,20 @@ mod tests {
             hex::encode(out),
             "c9221ce5ad84e4382e702935bbe63c475619065eeb9115e71be22af35937ea01"
         );
+        let mut expanded = [0; 160];
+        alice
+            .derive_peer_key(&bob, Some(b"example realm"), b"example keys", &mut expanded)
+            .unwrap();
+        assert_eq!(
+            hex::encode(Sha256::digest(expanded)),
+            "54a7d6a27eb36e2e244c69b374ea8d064058a9e9773494044d44bd0f6c5d2b57"
+        );
+        let mut oversized = vec![7; 255 * 32 + 1];
+        assert_eq!(
+            alice.derive_peer_key(&bob, None, b"scope", &mut oversized),
+            Err(AgreementError::InvalidOutputLength)
+        );
+        assert!(oversized.iter().all(|byte| *byte == 7));
         let previous = out;
         assert_eq!(
             alice.derive_peer_key(&[0; 32], None, b"scope", &mut out),
