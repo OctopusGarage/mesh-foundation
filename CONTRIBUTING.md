@@ -89,9 +89,9 @@ Be respectful, assume good intent and keep discussion focused on the work.
 
 Dependabot PRs targeting main enroll automatically. For another ready same-repository
 PR, a maintainer can apply the `auto-merge` label or use GitHub's Enable auto-merge
-control. Enrollment requests a squash merge for the event's current head. Main
-requires an up-to-date branch and the SDK and security checks, including for
-administrators. Resolve failures and conflicts on the candidate branch. Use
+control. Enrollment requests a squash merge for the event's current head. GitHub queues eligible PRs and tests the queued change against the latest main
+with the nine required SDK and security checks. The queue owns squash merging.
+A cleanly mergeable PR can keep its existing head when main advances. Resolve failures and conflicts on the candidate branch. Use
 GitHub's Disable auto-merge control to withdraw an enrollment and remove the
 label to prevent enrollment at the next update.
 
