@@ -12,7 +12,7 @@ SOURCE = "https://github.com/OctopusGarage/mesh-foundation.git"
 
 PACKAGE_PREFIX = "mesh-foundation-"
 PRODUCTION_DEPENDENCIES = {
-    "identity": set(),
+    "identity": {"e2ee"},
     "storage": set(),
     "e2ee": set(),
     "connect": {"identity"},

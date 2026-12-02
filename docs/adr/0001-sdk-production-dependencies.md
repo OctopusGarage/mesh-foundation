@@ -20,3 +20,8 @@ Generating manifests would replace the repetition with a custom pre-build
 step. Cargo inheritance gives one declaration per dependency and preserves
 ordinary workspace builds and crate packaging. A denylist of individual
 problem edges would leave future cross-layer dependencies unconstrained.
+
+Device identities may optionally initialize an E2EE responder from their owned
+X25519 key. The opt-in `ratchet-responder` edge keeps private key access inside
+the key owner. E2EE remains independent of device identity and consumers select
+their own authenticated session root and persistence policy.
