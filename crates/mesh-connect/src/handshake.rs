@@ -41,8 +41,8 @@ impl Handshake {
             .parse()
             .map_err(|_| TransportError::Noise("invalid noise params".into()))?;
         let builder = snow::Builder::new(params)
-            .local_private_key(x25519_secret)
-            .prologue(prologue);
+            .local_private_key(x25519_secret)?
+            .prologue(prologue)?;
         let state = if initiator {
             builder.build_initiator()?
         } else {
