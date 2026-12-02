@@ -117,15 +117,24 @@ impl DeviceIdentity {
         mesh_e2ee::ratchet::init_bob(root, self.dh_secret.to_bytes())
     }
 
+    #[cfg(feature = "noise-handshake")]
+    fn noise_builder(
+        &self,
+        params: snow::params::NoiseParams,
+    ) -> Result<snow::Builder<'_>, snow::Error> {
+        if params.dh != snow::params::DHChoice::Curve25519 {
+            return Err(snow::error::PatternProblem::UnsupportedDhType.into());
+        }
+        snow::Builder::new(params).local_private_key(self.dh_secret.as_bytes())
+    }
+
     /// Build a Noise initiator with this device's static key and the default resolver.
     #[cfg(feature = "noise-handshake")]
     pub fn noise_initiator(
         &self,
         params: snow::params::NoiseParams,
     ) -> Result<snow::HandshakeState, snow::Error> {
-        snow::Builder::new(params)
-            .local_private_key(self.dh_secret.as_bytes())?
-            .build_initiator()
+        self.noise_builder(params)?.build_initiator()
     }
 
     /// Build a Noise responder with this device's static key and the default resolver.
@@ -134,9 +143,7 @@ impl DeviceIdentity {
         &self,
         params: snow::params::NoiseParams,
     ) -> Result<snow::HandshakeState, snow::Error> {
-        snow::Builder::new(params)
-            .local_private_key(self.dh_secret.as_bytes())?
-            .build_responder()
+        self.noise_builder(params)?.build_responder()
     }
 
     /// The shareable public identity.
@@ -169,6 +176,24 @@ impl DeviceIdentity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "noise-handshake")]
+    #[test]
+    fn device_noise_roles_require_x25519() {
+        let device = DeviceIdentity::generate();
+        let params = "Noise_XX_448_ChaChaPoly_BLAKE2s";
+        for result in [
+            device.noise_initiator(params.parse().unwrap()),
+            device.noise_responder(params.parse().unwrap()),
+        ] {
+            assert!(matches!(
+                result,
+                Err(snow::Error::Pattern(
+                    snow::error::PatternProblem::UnsupportedDhType
+                ))
+            ));
+        }
+    }
 
     #[cfg(feature = "ratchet-responder")]
     #[test]
