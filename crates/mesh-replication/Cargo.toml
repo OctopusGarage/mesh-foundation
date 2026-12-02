@@ -23,7 +23,7 @@ tokio = { version = "1", features = ["io-util"], optional = true }
 
 [dev-dependencies]
 mesh-identity = { workspace = true }
-rusqlite = { version = "0.42", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 tempfile = "3"
 hex = "0.4"
 tokio = { version = "1", features = ["macros", "rt", "time"] }
