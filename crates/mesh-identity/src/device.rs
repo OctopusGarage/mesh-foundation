@@ -110,6 +110,13 @@ impl DeviceIdentity {
             .map_err(|_| AgreementError::InvalidOutputLength)
     }
 
+    /// Initialize a responder whose advertised initial ratchet key is this device's
+    /// static X25519 key. The host supplies the authenticated session root.
+    #[cfg(feature = "ratchet-responder")]
+    pub fn init_ratchet_responder(&self, root: &[u8; 32]) -> mesh_e2ee::ratchet::RatchetState {
+        mesh_e2ee::ratchet::init_bob(root, self.dh_secret.to_bytes())
+    }
+
     /// The shareable public identity.
     pub fn public(&self) -> PublicIdentity {
         self.public.clone()
@@ -141,6 +148,17 @@ impl DeviceIdentity {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "ratchet-responder")]
+    #[test]
+    fn device_responder_preserves_checkpoint() {
+        let device = DeviceIdentity::from_secret_bytes([1; 32], [2; 32]);
+        let root = [3; 32];
+        assert_eq!(
+            device.init_ratchet_responder(&root).serialize(),
+            mesh_e2ee::ratchet::init_bob(&root, [2; 32]).serialize()
+        );
+    }
+
     #[test]
     fn derives_scoped_material_from_rfc7748_agreement() {
         fn key(value: &str) -> [u8; 32] {
@@ -153,11 +171,11 @@ mod tests {
         let bob = key("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
         let mut out = [0; 32];
         alice
-            .derive_peer_key(&bob, None, b"MeshTalk-DM-Root", &mut out)
+            .derive_peer_key(&bob, None, b"example session root", &mut out)
             .unwrap();
         assert_eq!(
             hex::encode(out),
-            "c9221ce5ad84e4382e702935bbe63c475619065eeb9115e71be22af35937ea01"
+            "fdbffce511b0027818abf82e799744626323c4e621851f19b918c959f768ced7"
         );
         let mut expanded = [0; 160];
         alice

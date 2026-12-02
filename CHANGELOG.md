@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.5
+
+- Derive scoped peer keys with device-owned X25519 and HKDF-SHA256. The caller
+  authenticates the peer and supplies the salt and context.
+- Enable the identity crate's optional `ratchet-responder` feature to initialize
+  a compatible responder without exporting device secrets to the application.
+- Upgrade all seven exact pins together. Existing identity and ratchet checkpoint
+  formats are preserved.
+
 ## 0.1.0-alpha.4
 
 - Centralize exact SDK dependency requirements and enforce production crate
