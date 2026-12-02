@@ -51,6 +51,13 @@ pub struct DeviceIdentity {
     public: PublicIdentity,
 }
 
+/// Failure to derive application key material from a peer key.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AgreementError {
+    NonContributoryPeer,
+    InvalidOutputLength,
+}
+
 impl DeviceIdentity {
     /// Generate a fresh identity from the OS CSPRNG.
     pub fn generate() -> Self {
@@ -79,6 +86,28 @@ impl DeviceIdentity {
     /// The two 32-byte secret scalars, for host-controlled secure persistence.
     pub fn secret_bytes(&self) -> ([u8; 32], [u8; 32]) {
         (self.signing_key.to_bytes(), self.dh_secret.to_bytes())
+    }
+
+    /// Derive scoped key material using static X25519 and HKDF-SHA256.
+    /// The host authenticates the peer and supplies protocol-specific salt and info.
+    /// Static agreement alone provides no forward secrecy. Errors leave output untouched.
+    pub fn derive_peer_key(
+        &self,
+        peer: &[u8; 32],
+        salt: Option<&[u8]>,
+        info: &[u8],
+        output: &mut [u8],
+    ) -> Result<(), AgreementError> {
+        if output.is_empty() || output.len() > 255 * 32 {
+            return Err(AgreementError::InvalidOutputLength);
+        }
+        let shared = self.dh_secret.diffie_hellman(&X25519Public::from(*peer));
+        if !shared.was_contributory() {
+            return Err(AgreementError::NonContributoryPeer);
+        }
+        hkdf::Hkdf::<Sha256>::new(salt, shared.as_bytes())
+            .expand(info, output)
+            .map_err(|_| AgreementError::InvalidOutputLength)
     }
 
     /// The shareable public identity.
@@ -111,6 +140,36 @@ impl DeviceIdentity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn derives_scoped_material_from_rfc7748_agreement() {
+        fn key(value: &str) -> [u8; 32] {
+            hex::decode(value).unwrap().try_into().unwrap()
+        }
+        let alice = DeviceIdentity::from_secret_bytes(
+            [0; 32],
+            key("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"),
+        );
+        let bob = key("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
+        let mut out = [0; 32];
+        alice
+            .derive_peer_key(&bob, None, b"MeshTalk-DM-Root", &mut out)
+            .unwrap();
+        assert_eq!(
+            hex::encode(out),
+            "c9221ce5ad84e4382e702935bbe63c475619065eeb9115e71be22af35937ea01"
+        );
+        let previous = out;
+        assert_eq!(
+            alice.derive_peer_key(&[0; 32], None, b"scope", &mut out),
+            Err(AgreementError::NonContributoryPeer)
+        );
+        assert_eq!(out, previous);
+        assert_eq!(
+            alice.derive_peer_key(&bob, None, b"scope", &mut []),
+            Err(AgreementError::InvalidOutputLength)
+        );
+    }
 
     #[test]
     fn generated_identity_signs_and_exposes_matching_public() {
