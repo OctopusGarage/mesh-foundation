@@ -117,6 +117,28 @@ impl DeviceIdentity {
         mesh_e2ee::ratchet::init_bob(root, self.dh_secret.to_bytes())
     }
 
+    /// Build a Noise initiator with this device's static key and the default resolver.
+    #[cfg(feature = "noise-handshake")]
+    pub fn noise_initiator(
+        &self,
+        params: snow::params::NoiseParams,
+    ) -> Result<snow::HandshakeState, snow::Error> {
+        snow::Builder::new(params)
+            .local_private_key(self.dh_secret.as_bytes())?
+            .build_initiator()
+    }
+
+    /// Build a Noise responder with this device's static key and the default resolver.
+    #[cfg(feature = "noise-handshake")]
+    pub fn noise_responder(
+        &self,
+        params: snow::params::NoiseParams,
+    ) -> Result<snow::HandshakeState, snow::Error> {
+        snow::Builder::new(params)
+            .local_private_key(self.dh_secret.as_bytes())?
+            .build_responder()
+    }
+
     /// The shareable public identity.
     pub fn public(&self) -> PublicIdentity {
         self.public.clone()

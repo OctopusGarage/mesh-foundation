@@ -655,7 +655,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mesh-foundation-blob"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "aes-gcm",
  "futures-util",
@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-foundation-connect"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "bincode",
  "futures-util",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-foundation-e2ee"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "aes-gcm",
  "bincode",
@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-foundation-identity"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "bincode",
  "ed25519-dalek",
@@ -713,13 +713,14 @@ dependencies = [
  "rand_core 0.6.4",
  "serde",
  "sha2 0.10.9",
+ "snow",
  "x25519-dalek",
  "zeroize",
 ]
 
 [[package]]
 name = "mesh-foundation-mailbox"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "bincode",
  "mesh-foundation-connect",
@@ -735,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-foundation-replication"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "hex",
  "mesh-foundation-connect",
@@ -749,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-foundation-storage"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "aes-gcm",
  "bincode",

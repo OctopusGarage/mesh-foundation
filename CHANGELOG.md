@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.6
+
+- Enable the connect crate's optional `device-handshake` feature to start an
+  empty-prologue Noise XX handshake directly with a device identity. Both roles
+  interoperate with the raw-key constructors. The caller retains peer admission
+  and application authentication.
+
 ## 0.1.0-alpha.5
 
 - Update the Noise dependency to snow 0.10.3 and the coordinated lockfile to
