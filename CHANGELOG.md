@@ -4,6 +4,8 @@
 
 ## 0.1.0-alpha.5
 
+- Update the Noise dependency to snow 0.10.3 and the coordinated lockfile to
+  patched curve25519-dalek 5.1, retaining the existing Noise suite and prologue.
 - Derive scoped peer keys with device-owned X25519 and HKDF-SHA256. The caller
   authenticates the peer and supplies the salt and context.
 - Enable the identity crate's optional `ratchet-responder` feature to initialize
