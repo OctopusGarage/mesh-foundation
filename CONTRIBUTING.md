@@ -84,3 +84,16 @@ Maintainers review correctness, API shape, security boundaries and compatibility
 There is no guaranteed review time. Contributions are provided under the
 repository's MIT license; retain attribution and disclose third-party source.
 Be respectful, assume good intent and keep discussion focused on the work.
+
+## Protected auto-merge
+
+Dependabot PRs targeting main enroll automatically. For another ready same-repository
+PR, a maintainer can apply the `auto-merge` label or use GitHub's Enable auto-merge
+control. Enrollment requests a squash merge for the event's current head. Main
+requires an up-to-date branch and the SDK and security checks, including for
+administrators. Resolve failures and conflicts on the candidate branch. Use
+GitHub's Disable auto-merge control to withdraw an enrollment and remove the
+label to prevent enrollment at the next update.
+
+The enrollment job runs on trusted base-branch workflow code and only calls the
+GitHub API with the PR number and head SHA. It never checks out or executes PR code.
