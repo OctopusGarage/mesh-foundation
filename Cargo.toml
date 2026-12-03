@@ -3,15 +3,15 @@ members = ["crates/mesh-connect", "crates/mesh-replication", "crates/mesh-e2ee",
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha.6"
+version = "0.1.0-alpha.7"
 publish = ["crates-io"]
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/OctopusGarage/mesh-foundation"
 
 [workspace.dependencies]
-mesh-e2ee = { package = "mesh-foundation-e2ee", version = "=0.1.0-alpha.6", path = "crates/mesh-e2ee" }
-mesh-connect = { package = "mesh-foundation-connect", version = "=0.1.0-alpha.6", path = "crates/mesh-connect", default-features = false }
-mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.6", path = "crates/mesh-identity" }
-mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.6", path = "crates/mesh-replication" }
-mesh-storage = { package = "mesh-foundation-storage", version = "=0.1.0-alpha.6", path = "crates/mesh-storage" }
+mesh-e2ee = { package = "mesh-foundation-e2ee", version = "=0.1.0-alpha.7", path = "crates/mesh-e2ee" }
+mesh-connect = { package = "mesh-foundation-connect", version = "=0.1.0-alpha.7", path = "crates/mesh-connect", default-features = false }
+mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.7", path = "crates/mesh-identity" }
+mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.7", path = "crates/mesh-replication" }
+mesh-storage = { package = "mesh-foundation-storage", version = "=0.1.0-alpha.7", path = "crates/mesh-storage" }
