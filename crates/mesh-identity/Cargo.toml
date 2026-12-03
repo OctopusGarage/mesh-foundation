@@ -12,9 +12,11 @@ description = "Signing identities and device certificate primitives"
 
 [features]
 test-observability = []
+noise-handshake = ["dep:snow"]
 ratchet-responder = ["dep:mesh-e2ee"]
 
 [dependencies]
+snow = { version = "0.10.3", optional = true }
 mesh-e2ee = { workspace = true, optional = true }
 bincode = "1.3"
 ed25519-dalek = "3"

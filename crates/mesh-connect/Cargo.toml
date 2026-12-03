@@ -12,6 +12,7 @@ description = "Authenticated, encrypted peer sessions for mesh applications"
 
 [features]
 default = ["signed-discovery"]
+device-handshake = ["dep:mesh-identity", "mesh-identity/noise-handshake"]
 signed-discovery = ["dep:bincode", "dep:mesh-identity", "dep:serde"]
 test-observability = []
 

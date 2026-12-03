@@ -32,15 +32,38 @@ impl Handshake {
         Self::build(x25519_secret, false, &[])
     }
 
+    /// Start the empty-prologue XX profile without exporting device keys.
+    #[cfg(feature = "device-handshake")]
+    pub fn device_initiator(
+        device: &mesh_identity::device::DeviceIdentity,
+    ) -> Result<Self, TransportError> {
+        Ok(Self {
+            state: device.noise_initiator(Self::params()?)?,
+        })
+    }
+
+    /// Accept the empty-prologue XX profile without exporting device keys.
+    #[cfg(feature = "device-handshake")]
+    pub fn device_responder(
+        device: &mesh_identity::device::DeviceIdentity,
+    ) -> Result<Self, TransportError> {
+        Ok(Self {
+            state: device.noise_responder(Self::params()?)?,
+        })
+    }
+
+    fn params() -> Result<snow::params::NoiseParams, TransportError> {
+        NOISE_PARAMS
+            .parse()
+            .map_err(|_| TransportError::Noise("invalid noise params".into()))
+    }
+
     pub(crate) fn build(
         x25519_secret: &[u8; 32],
         initiator: bool,
         prologue: &[u8],
     ) -> Result<Self, TransportError> {
-        let params: snow::params::NoiseParams = NOISE_PARAMS
-            .parse()
-            .map_err(|_| TransportError::Noise("invalid noise params".into()))?;
-        let builder = snow::Builder::new(params)
+        let builder = snow::Builder::new(Self::params()?)
             .local_private_key(x25519_secret)?
             .prologue(prologue)?;
         let state = if initiator {
@@ -100,5 +123,48 @@ impl Handshake {
             remote_static,
             handshake_hash,
         })
+    }
+}
+
+#[cfg(all(test, feature = "device-handshake"))]
+mod tests {
+    use super::*;
+    use mesh_identity::device::DeviceIdentity;
+
+    #[test]
+    fn device_and_raw_roles_share_the_xx_wire_profile() {
+        let device = DeviceIdentity::generate();
+        let other = DeviceIdentity::from_secret_bytes([7; 32], [8; 32]);
+        for device_dials in [true, false] {
+            let (mut dial, mut listen, dial_pub, listen_pub) = if device_dials {
+                (
+                    Handshake::device_initiator(&device).unwrap(),
+                    Handshake::responder(&[8; 32]).unwrap(),
+                    device.public(),
+                    other.public(),
+                )
+            } else {
+                (
+                    Handshake::initiator(&[8; 32]).unwrap(),
+                    Handshake::device_responder(&device).unwrap(),
+                    other.public(),
+                    device.public(),
+                )
+            };
+            listen.read_message(&dial.write_message().unwrap()).unwrap();
+            dial.read_message(&listen.write_message().unwrap()).unwrap();
+            assert_eq!(dial.remote_static().unwrap(), listen_pub.x25519_pub);
+            listen.read_message(&dial.write_message().unwrap()).unwrap();
+            let mut a = dial.into_session().unwrap();
+            let mut b = listen.into_session().unwrap();
+            assert_eq!(b.remote_static, dial_pub.x25519_pub);
+            assert_eq!(a.handshake_hash, b.handshake_hash);
+            assert_eq!(
+                b.session
+                    .decrypt(&a.session.encrypt(b"hello").unwrap())
+                    .unwrap(),
+                b"hello"
+            );
+        }
     }
 }
