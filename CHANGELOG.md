@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.7
+
+- Coordinated integration release of the seven SDK crates. The SDK implementation,
+  public APIs, wire formats and stored data formats match alpha.6.
+- Consumers can upgrade all seven exact pins and refresh their Cargo lockfiles.
+  Mesh Talk owns the account-delivery and profile-publication changes verified
+  alongside this release.
+
 ## 0.1.0-alpha.6
 
 - Enable the connect crate's optional `device-handshake` feature to start an
