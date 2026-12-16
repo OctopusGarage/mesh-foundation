@@ -35,9 +35,12 @@ impl Prefix {
         if bits > 256 {
             return None;
         }
-        for bit in usize::from(bits)..256 {
-            key[bit / 8] &= !(128 >> (bit % 8));
+        let whole = usize::from(bits / 8);
+        let partial = bits % 8;
+        if partial != 0 {
+            key[whole] &= u8::MAX << (8 - partial);
         }
+        key[whole + usize::from(partial != 0)..].fill(0);
         Some(Self { bits, key })
     }
     pub fn children(self) -> Option<[Self; 2]> {
@@ -74,8 +77,8 @@ impl Summary {
             return (self == Self::empty()).then_some(self);
         }
         let mut summary = self;
+        let empty = Self::empty();
         for bits in (to.bits..from.bits).rev() {
-            let empty = Self::empty();
             let (left, right) = if from.key[usize::from(bits) / 8] & (128 >> (bits % 8)) != 0 {
                 (empty, summary)
             } else {
@@ -94,7 +97,11 @@ impl Summary {
     pub fn leaf(id: EventId) -> Self {
         Self {
             count: 1,
-            digest: Sha256::digest([b"mesh-range-id-v1".as_slice(), &id].concat()).into(),
+            digest: Sha256::new()
+                .chain_update(b"mesh-range-id-v1")
+                .chain_update(id)
+                .finalize()
+                .into(),
         }
     }
     /// Combine the ordered children of a non-leaf prefix. Reject impossible
@@ -118,10 +125,12 @@ impl Summary {
 }
 
 fn empty() -> Summary {
-    Summary {
+    // This domain constant is independent of records, scopes and generations.
+    static EMPTY: std::sync::LazyLock<Summary> = std::sync::LazyLock::new(|| Summary {
         count: 0,
         digest: Sha256::digest(b"mesh-range-empty-v1").into(),
-    }
+    });
+    *EMPTY
 }
 fn combine(bits: u16, a: Summary, b: Summary) -> Summary {
     let mut h = Sha256::new();
@@ -1027,5 +1036,62 @@ impl<E: std::error::Error + 'static> std::error::Error for RemoteError<E> {
             Self::Exchange(e) => Some(e),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod digest_regressions {
+    use super::*;
+
+    #[test]
+    fn compressed_paths_match_original_encoding_at_every_depth() {
+        let empty: [u8; 32] = Sha256::digest(b"mesh-range-empty-v1").into();
+        assert_eq!(
+            Summary::empty(),
+            Summary {
+                count: 0,
+                digest: empty
+            }
+        );
+        for id in [[0; 32], [0xff; 32], [0xa5; 32]] {
+            let mut expected: [u8; 32] =
+                Sha256::digest([b"mesh-range-id-v1".as_slice(), &id].concat()).into();
+            let leaf = Summary::leaf(id);
+            let from = Prefix::new(256, id).unwrap();
+            for bits in (0..=256u16).rev() {
+                let mut key = id;
+                for bit in usize::from(bits)..256 {
+                    key[bit / 8] &= !(128 >> (bit % 8));
+                }
+                let to = Prefix::new(bits, id).unwrap();
+                assert_eq!(to.key(), key);
+                if bits < 256 {
+                    let right = id[usize::from(bits) / 8] & (128 >> (bits % 8)) != 0;
+                    let (a, b) = if right {
+                        (empty, expected)
+                    } else {
+                        (expected, empty)
+                    };
+                    expected = Sha256::digest(
+                        [
+                            b"mesh-range-node-v1".as_slice(),
+                            &bits.to_le_bytes(),
+                            &a,
+                            &b,
+                        ]
+                        .concat(),
+                    )
+                    .into();
+                }
+                assert_eq!(
+                    leaf.lift(from, to),
+                    Some(Summary {
+                        count: 1,
+                        digest: expected
+                    })
+                );
+            }
+        }
+        assert!(Prefix::new(257, [1; 32]).is_none());
     }
 }
