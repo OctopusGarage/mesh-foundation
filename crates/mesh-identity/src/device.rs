@@ -4,7 +4,9 @@
 
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+#[cfg(test)]
+use sha2::Digest;
+use sha2::Sha256;
 use x25519_dalek::{PublicKey as X25519Public, StaticSecret};
 
 use super::random_signing_key;
@@ -36,11 +38,7 @@ impl PublicIdentity {
     }
 
     pub fn node_id_from(ed25519_pub: &[u8; 32]) -> String {
-        let mut hasher = Sha256::new();
-        hasher.update(b"mesh-foundation-node-id-v1");
-        hasher.update(ed25519_pub);
-        let digest = hasher.finalize();
-        hex::encode(&digest[..16])
+        crate::FOUNDATION.device_id(ed25519_pub)
     }
 }
 

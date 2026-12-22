@@ -5,9 +5,6 @@ use crate::{device::DeviceIdentity, random_signing_key};
 use bincode::Options;
 use ed25519_dalek::{Signer, SigningKey};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-
-const CERT_DOMAIN: &[u8] = b"mesh-foundation-device-cert-v1";
 
 /// serde helper for the 64-byte signature (serde derives arrays only up to len 32,
 /// so `[u8; 64]` needs a manual tuple (de)serialization).
@@ -46,16 +43,6 @@ mod sig_bytes {
     }
 }
 
-/// Build the message the account signs to certify a device: `DOMAIN ‖ account_pub ‖
-/// device_pub`. Binding both keys prevents a cert being replayed under another account.
-fn cert_message(account_pub: &[u8; 32], device_pub: &[u8; 32]) -> Vec<u8> {
-    let mut m = Vec::with_capacity(CERT_DOMAIN.len() + 64);
-    m.extend_from_slice(CERT_DOMAIN);
-    m.extend_from_slice(account_pub);
-    m.extend_from_slice(device_pub);
-    m
-}
-
 /// The public half of an account (its Ed25519 verifying key).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountPublic {
@@ -66,10 +53,7 @@ impl AccountPublic {
     /// Stable account id = hex of the first 16 bytes of SHA-256("mesh-foundation-account-v1"
     /// ‖ ed25519_pub). 32 hex chars. The user's cross-device handle.
     pub fn account_id(&self) -> String {
-        let mut h = Sha256::new();
-        h.update(b"mesh-foundation-account-v1");
-        h.update(self.ed25519_pub);
-        hex::encode(&h.finalize()[..16])
+        crate::FOUNDATION.account_id(&self.ed25519_pub)
     }
 }
 
@@ -124,7 +108,7 @@ impl Account {
     /// Certify a device: sign the device's Ed25519 public key with the account key.
     pub fn certify(&self, device_ed25519_pub: &[u8; 32]) -> DeviceCertificate {
         let account_pub = self.public().ed25519_pub;
-        let msg = cert_message(&account_pub, device_ed25519_pub);
+        let msg = crate::FOUNDATION.certificate_message(&account_pub, device_ed25519_pub);
         let signature = self.signing_key.sign(&msg).to_bytes();
         DeviceCertificate {
             account_ed25519_pub: account_pub,
@@ -157,7 +141,8 @@ impl DeviceCertificate {
     pub fn verify(&self) -> bool {
         #[cfg(feature = "test-observability")]
         certificate_observations::record();
-        let msg = cert_message(&self.account_ed25519_pub, &self.device_ed25519_pub);
+        let msg = crate::FOUNDATION
+            .certificate_message(&self.account_ed25519_pub, &self.device_ed25519_pub);
         DeviceIdentity::verify(&self.account_ed25519_pub, &msg, &self.signature)
     }
 

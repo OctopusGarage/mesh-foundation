@@ -36,6 +36,16 @@ See the repository [README](https://github.com/OctopusGarage/mesh-foundation#rea
 and [security policy](https://github.com/OctopusGarage/mesh-foundation/blob/main/SECURITY.md).
 Licensed under MIT; see the workspace LICENSE.
 
+## Host profiles (development checkout)
+
+Use `profile::IdentityProfile` when an existing protocol uses the same
+truncated fingerprint and account-plus-device certificate layout. Pin its
+three byte prefixes in one host constant. Use the same profile to construct
+the certified bytes on issue and verification. Never accept a prefix from a
+remote peer or try alternate profiles after verification fails. A matching
+public key across profiles does not transfer permissions or establish consent
+to link accounts. Keep signing keys with the host.
+
 ## Alpha.2 neutral credential profile
 
 Account certificate and account ID domains use versioned `mesh-foundation-*`
