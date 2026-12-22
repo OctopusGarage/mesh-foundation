@@ -312,3 +312,48 @@ async fn download_without_sources_reports_the_first_missing_chunk() {
     assert!(matches!(error, DownloadError::Unavailable(0)));
     assert_eq!(receiver.missing().collect::<Vec<_>>(), [0]);
 }
+
+#[test]
+fn packed_progress_preserves_short_checkpoints_and_ignores_padding() {
+    use mesh_blob::bitmap;
+    let mut bits = vec![0x81, 0xfd, 0xff];
+    for total in 0..=32 {
+        let expected = (0..total)
+            .filter(|&i| !matches!(i, 0 | 7 | 8 | 10..=23))
+            .collect::<Vec<_>>();
+        assert_eq!(bitmap::count(&bits, total), total - expected.len() as u32);
+        assert_eq!(
+            bitmap::missing(&bits, 0..total).collect::<Vec<_>>(),
+            expected
+        );
+    }
+    assert!(!bitmap::mark(&mut bits, 7));
+    bitmap::clear(&mut bits, 8);
+    bitmap::clear(&mut bits, u32::MAX);
+    assert_eq!(bits, [0x81, 0xfc, 0xff]);
+    assert!(bitmap::mark(&mut bits, 32));
+    assert_eq!(bits, [0x81, 0xfc, 0xff, 0, 1]);
+    assert_eq!(bitmap::missing(&bits, 7..11).collect::<Vec<_>>(), [8, 9]);
+}
+
+#[test]
+fn sparse_restore_rechecks_chunks_across_bitmap_byte_and_page_boundaries() {
+    let layout = BlobLayout::new(257, 1, 257).unwrap();
+    let hashes = [chunk_hash(&[1]); 257];
+    let mut receiver =
+        SparseBlobReceiver::new(layout, file_checksum(&[1; 257]), &hashes, 257).unwrap();
+    let mut store = Store::default();
+    for index in (0..257).rev() {
+        receiver.accept(&mut store, index, &[1]).unwrap();
+    }
+    store.chunks.remove(&7);
+    store.chunks.insert(8, vec![2]);
+    store.chunks.remove(&256);
+    receiver.restore(&mut store).unwrap();
+    assert_eq!(receiver.stored_chunks(), 254);
+    assert_eq!(receiver.missing().collect::<Vec<_>>(), [7, 8, 256]);
+    for index in [256, 8, 7] {
+        receiver.accept(&mut store, index, &[1]).unwrap();
+    }
+    receiver.verify(&mut store).unwrap();
+}

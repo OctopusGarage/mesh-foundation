@@ -1,7 +1,9 @@
 //! Opaque store-and-forward mechanisms with host-owned authentication and policy.
 //! Models and typed operations are independent from the optional network/storage profiles.
 //! Content hashes establish integrity, never permission or authorship.
+pub mod admission;
 pub mod model;
+pub mod outbox;
 pub use model::{MailboxCursor, MailboxDeltaPage, Record, RecordId, ScopeId};
 pub mod capacity;
 pub mod client;

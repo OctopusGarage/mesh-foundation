@@ -34,6 +34,7 @@ pub use download::{
     ChunkRejection, ChunkSource, DownloadError, DownloadEvent, EncryptedChunkError,
     EncryptedChunkSource,
 };
+pub mod bitmap;
 mod receive;
 #[cfg(feature = "mesh-connect")]
 pub mod session;

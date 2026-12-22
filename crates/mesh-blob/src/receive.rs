@@ -30,11 +30,20 @@ impl BlobLayout {
     }
 
     pub fn chunk_len(self, index: u32) -> Result<u32, FileError> {
+        self.chunk_range(index).map(|(_, length)| length)
+    }
+
+    /// Byte offset and exact plaintext length, including the short final chunk.
+    /// Empty objects have a single range at offset zero with length zero.
+    pub fn chunk_range(self, index: u32) -> Result<(u64, u32), FileError> {
         if index >= self.count {
             return Err(FileError::Malformed("chunk index exceeds layout".into()));
         }
         let offset = u64::from(index) * u64::from(self.chunk_size);
-        Ok((self.size - offset).min(u64::from(self.chunk_size)) as u32)
+        Ok((
+            offset,
+            (self.size - offset).min(u64::from(self.chunk_size)) as u32,
+        ))
     }
 }
 

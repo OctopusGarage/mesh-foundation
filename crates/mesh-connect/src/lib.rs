@@ -1,10 +1,14 @@
 //! Pinned-key Noise sessions over reliable, ordered byte streams.
 
+pub mod admission;
 pub mod discovery;
 pub mod frame;
 pub mod handshake;
 pub mod net;
+pub mod retry;
 pub mod session;
+pub mod signal;
+pub mod timing;
 
 use frame::{read_frame, write_frame};
 use handshake::Handshake;

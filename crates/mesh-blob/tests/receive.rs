@@ -65,3 +65,15 @@ fn validated_layout_rejects_overflow_and_enforces_exact_chunk_sizes() {
     verifier.push(2, b"e").unwrap();
     verifier.finish().unwrap();
 }
+
+#[test]
+fn byte_ranges_are_checked_before_io_and_do_not_truncate_large_offsets() {
+    use mesh_blob::BlobLayout;
+    let empty = BlobLayout::new(0, 4, 4).unwrap();
+    assert_eq!(empty.chunk_range(0).unwrap(), (0, 0));
+    assert!(empty.chunk_range(1).is_err());
+    let layout = BlobLayout::new((1u64 << 32) + 7, 4096, u64::MAX).unwrap();
+    assert_eq!(layout.chunk_range(1).unwrap(), (4096, 4096));
+    assert_eq!(layout.chunk_range(1 << 20).unwrap(), (1u64 << 32, 7));
+    assert!(layout.chunk_range(layout.chunk_count()).is_err());
+}
