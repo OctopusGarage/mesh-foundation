@@ -36,7 +36,34 @@ pub(crate) enum ChunkIntegrityError {
     HashMismatch,
 }
 
+impl BlobLayout {
+    /// Verify a single chunk using the authenticated digest for this index.
+    /// The host may load one signed page at a time. It owns page authentication,
+    /// progress and final whole-object verification.
+    pub fn verify_chunk(
+        self,
+        index: u32,
+        expected: [u8; 32],
+        bytes: &[u8],
+    ) -> Result<(), FileError> {
+        ChunkSpec {
+            length: self.chunk_len(index)?,
+            hash: expected,
+        }
+        .verify(index, bytes)
+    }
+}
+
 impl ChunkSpec {
+    fn verify(self, index: u32, bytes: &[u8]) -> Result<(), FileError> {
+        self.check(bytes).map_err(|error| match error {
+            ChunkIntegrityError::WrongLength => {
+                FileError::Malformed("chunk length differs from layout".into())
+            }
+            ChunkIntegrityError::HashMismatch => FileError::ChunkHashMismatch(index),
+        })
+    }
+
     pub(crate) fn check(self, bytes: &[u8]) -> Result<(), ChunkIntegrityError> {
         if bytes.len() != self.length as usize {
             return Err(ChunkIntegrityError::WrongLength);
@@ -133,14 +160,7 @@ impl<'a> SparseBlobReceiver<'a> {
     }
 
     fn check(&self, index: u32, bytes: &[u8]) -> Result<(), FileError> {
-        self.chunk_spec(index)?
-            .check(bytes)
-            .map_err(|error| match error {
-                ChunkIntegrityError::WrongLength => {
-                    FileError::Malformed("chunk length differs from layout".into())
-                }
-                ChunkIntegrityError::HashMismatch => FileError::ChunkHashMismatch(index),
-            })
+        self.chunk_spec(index)?.verify(index, bytes)
     }
 
     /// Rebuild sparse progress by checking staged bytes against this manifest.

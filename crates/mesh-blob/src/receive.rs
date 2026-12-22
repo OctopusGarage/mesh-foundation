@@ -78,15 +78,21 @@ impl BlobStreamVerifier {
         Ok(())
     }
 
-    /// Accept a SHA-256 commitment from a header or trailer. A successful
-    /// receipt covers the exact declared length, including a zero-byte object.
-    pub fn finish(&self, expected: &[u8]) -> Result<[u8; 32], FileError> {
+    /// Generate a SHA-256 commitment only after exactly the declared bytes.
+    /// This does not authenticate the source or compare against a known digest.
+    pub fn checksum(&self) -> Result<[u8; 32], FileError> {
         if self.remaining != 0 {
             return Err(FileError::Malformed(
                 "file incomplete or size mismatch".into(),
             ));
         }
-        let actual: [u8; 32] = self.digest.clone().finalize().into();
+        Ok(self.digest.clone().finalize().into())
+    }
+
+    /// Accept a SHA-256 commitment from a header or trailer. A successful
+    /// receipt covers the exact declared length, including a zero-byte object.
+    pub fn finish(&self, expected: &[u8]) -> Result<[u8; 32], FileError> {
+        let actual = self.checksum()?;
         if actual != expected {
             return Err(FileError::ChecksumMismatch);
         }

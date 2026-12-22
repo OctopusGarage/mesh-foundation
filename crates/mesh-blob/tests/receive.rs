@@ -111,3 +111,23 @@ fn stream_verification_is_independent_of_frame_boundaries() {
         file_checksum(b"")
     );
 }
+
+#[test]
+fn generation_requires_exact_size_and_paged_checks_are_independent() {
+    use mesh_blob::{BlobLayout, BlobStreamVerifier, chunk_hash};
+    let mut source = BlobStreamVerifier::new(5);
+    source.push(b"abc").unwrap();
+    assert!(source.checksum().is_err());
+    source.push(b"de").unwrap();
+    assert_eq!(source.checksum().unwrap(), file_checksum(b"abcde"));
+    let layout = BlobLayout::new(5, 3, 5).unwrap();
+    layout.verify_chunk(1, chunk_hash(b"de"), b"de").unwrap();
+    assert!(layout.verify_chunk(0, chunk_hash(b"de"), b"de").is_err());
+    assert!(layout.verify_chunk(1, chunk_hash(b"de"), b"ed").is_err());
+    assert!(layout.verify_chunk(2, chunk_hash(b""), b"").is_err());
+    layout.verify_chunk(0, chunk_hash(b"abc"), b"abc").unwrap();
+    BlobLayout::new(0, 3, 5)
+        .unwrap()
+        .verify_chunk(0, chunk_hash(b""), b"")
+        .unwrap();
+}
