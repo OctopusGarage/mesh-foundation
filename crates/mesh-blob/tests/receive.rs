@@ -77,3 +77,37 @@ fn byte_ranges_are_checked_before_io_and_do_not_truncate_large_offsets() {
     assert_eq!(layout.chunk_range(1 << 20).unwrap(), (1u64 << 32, 7));
     assert!(layout.chunk_range(layout.chunk_count()).is_err());
 }
+
+#[test]
+fn stream_verification_is_independent_of_frame_boundaries() {
+    use mesh_blob::{BlobStreamVerifier, FileError};
+    let bytes = b"abcdefghijk";
+    let expected = file_checksum(bytes);
+    for split in 0..=bytes.len() {
+        let mut stream = BlobStreamVerifier::new(bytes.len() as u64);
+        stream.push(&bytes[..split]).unwrap();
+        stream.push(&[]).unwrap();
+        assert_eq!(stream.remaining(), (bytes.len() - split) as u64);
+        if split < bytes.len() {
+            assert!(stream.finish(&expected).is_err());
+        }
+        assert!(stream.push(b"too many bytes").is_err());
+        for byte in bytes[split..].chunks(1) {
+            stream.push(byte).unwrap();
+        }
+        assert_eq!(stream.remaining(), 0);
+        assert!(stream.push(b"x").is_err());
+        for wrong in [&expected[..31], &[0; 32][..], &[0; 33][..]] {
+            assert!(matches!(
+                stream.finish(wrong),
+                Err(FileError::ChecksumMismatch)
+            ));
+        }
+        assert_eq!(stream.finish(&expected).unwrap(), expected);
+    }
+    let empty = BlobStreamVerifier::new(0);
+    assert_eq!(
+        empty.finish(&file_checksum(b"")).unwrap(),
+        file_checksum(b"")
+    );
+}
