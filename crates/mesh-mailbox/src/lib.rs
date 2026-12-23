@@ -17,3 +17,15 @@ pub mod service;
 pub mod spool;
 #[cfg(feature = "wire")]
 pub mod wire;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn public_decision_modules_are_available() {
+        assert!(crate::admission::receipt_live(1, 2));
+        assert_eq!(
+            crate::outbox::retry_action(false, false, crate::outbox::Trigger::Explicit,),
+            crate::outbox::RetryAction::Submit,
+        );
+    }
+}
