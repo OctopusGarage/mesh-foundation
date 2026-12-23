@@ -30,11 +30,77 @@ impl BlobLayout {
     }
 
     pub fn chunk_len(self, index: u32) -> Result<u32, FileError> {
+        self.chunk_range(index).map(|(_, length)| length)
+    }
+
+    /// Byte offset and exact plaintext length, including the short final chunk.
+    /// Empty objects have a single range at offset zero with length zero.
+    pub fn chunk_range(self, index: u32) -> Result<(u64, u32), FileError> {
         if index >= self.count {
             return Err(FileError::Malformed("chunk index exceeds layout".into()));
         }
         let offset = u64::from(index) * u64::from(self.chunk_size);
-        Ok((self.size - offset).min(u64::from(self.chunk_size)) as u32)
+        Ok((
+            offset,
+            (self.size - offset).min(u64::from(self.chunk_size)) as u32,
+        ))
+    }
+}
+
+/// Constant-memory verification for a byte stream with no declared frame count.
+/// The caller bounds the size, authenticates the expected digest and decides
+/// when to publish. Frame boundaries and transport progress remain external.
+/// Clone at an accepted boundary to verify a speculative range. Keep the
+/// original until the entire range succeeds. Clones contain only the running
+/// hash state and remaining length.
+#[derive(Clone)]
+pub struct BlobStreamVerifier {
+    remaining: u64,
+    digest: Sha256,
+}
+
+impl BlobStreamVerifier {
+    pub fn new(size: u64) -> Self {
+        Self {
+            remaining: size,
+            digest: Sha256::new(),
+        }
+    }
+
+    pub fn remaining(&self) -> u64 {
+        self.remaining
+    }
+
+    /// Empty slices are no-ops. Overruns leave the accepted prefix intact.
+    pub fn push(&mut self, bytes: &[u8]) -> Result<(), FileError> {
+        let remaining = self
+            .remaining
+            .checked_sub(bytes.len() as u64)
+            .ok_or_else(|| FileError::Malformed("file size exceeds manifest".into()))?;
+        self.digest.update(bytes);
+        self.remaining = remaining;
+        Ok(())
+    }
+
+    /// Generate a SHA-256 commitment only after exactly the declared bytes.
+    /// This does not authenticate the source or compare against a known digest.
+    pub fn checksum(&self) -> Result<[u8; 32], FileError> {
+        if self.remaining != 0 {
+            return Err(FileError::Malformed(
+                "file incomplete or size mismatch".into(),
+            ));
+        }
+        Ok(self.digest.clone().finalize().into())
+    }
+
+    /// Accept a SHA-256 commitment from a header or trailer. A successful
+    /// receipt covers the exact declared length, including a zero-byte object.
+    pub fn finish(&self, expected: &[u8]) -> Result<[u8; 32], FileError> {
+        let actual = self.checksum()?;
+        if actual != expected {
+            return Err(FileError::ChecksumMismatch);
+        }
+        Ok(actual)
     }
 }
 
@@ -43,12 +109,10 @@ impl BlobLayout {
 /// To recover after restart, replay the retained contiguous prefix in order.
 pub struct BlobVerifier {
     count: u32,
-    size: u64,
     checksum: [u8; 32],
     layout: Option<BlobLayout>,
     next: u32,
-    received: u64,
-    digest: Sha256,
+    stream: BlobStreamVerifier,
 }
 
 impl BlobVerifier {
@@ -58,12 +122,10 @@ impl BlobVerifier {
         }
         Ok(Self {
             count,
-            size,
             checksum,
             layout: None,
             next: 0,
-            received: 0,
-            digest: Sha256::new(),
+            stream: BlobStreamVerifier::new(size),
         })
     }
 
@@ -71,12 +133,10 @@ impl BlobVerifier {
     pub fn for_layout(layout: BlobLayout, checksum: [u8; 32]) -> Self {
         Self {
             count: layout.count,
-            size: layout.size,
             checksum,
             layout: Some(layout),
             next: 0,
-            received: 0,
-            digest: Sha256::new(),
+            stream: BlobStreamVerifier::new(layout.size),
         }
     }
 
@@ -98,27 +158,17 @@ impl BlobVerifier {
                 "chunk length differs from layout".into(),
             ));
         }
-        let received = self
-            .received
-            .checked_add(plaintext.len() as u64)
-            .filter(|received| *received <= self.size)
-            .ok_or_else(|| FileError::Malformed("file size exceeds manifest".into()))?;
-        self.digest.update(plaintext);
-        self.received = received;
+        self.stream.push(plaintext)?;
         self.next += 1;
         Ok(())
     }
 
     pub fn finish(&self) -> Result<(), FileError> {
-        if self.next != self.count || self.received != self.size {
+        if self.next != self.count {
             return Err(FileError::Malformed(
                 "file incomplete or size mismatch".into(),
             ));
         }
-        let actual: [u8; 32] = self.digest.clone().finalize().into();
-        if actual != self.checksum {
-            return Err(FileError::ChecksumMismatch);
-        }
-        Ok(())
+        self.stream.finish(&self.checksum).map(|_| ())
     }
 }

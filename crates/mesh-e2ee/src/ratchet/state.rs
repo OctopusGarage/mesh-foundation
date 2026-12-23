@@ -11,12 +11,13 @@ use std::collections::{HashMap, VecDeque};
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::{Zeroize, Zeroizing};
 
-const MAX_SKIP: u32 = 1000;
+/// Inclusive skip distance for a single receiving chain.
+pub const MAX_SKIP: u32 = 1000;
 
 /// Hard cap on TOTAL buffered skipped message keys (across all chains/steps) — a
 /// memory-DoS backstop. Oldest are evicted; an extremely-late message older than
 /// this bound won't decrypt (acceptable, matches Signal's bounded buffer).
-const MAX_SKIPPED_TOTAL: usize = 2000;
+pub const MAX_SKIPPED_TOTAL: usize = 2000;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RatchetError {

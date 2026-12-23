@@ -34,11 +34,12 @@ pub use download::{
     ChunkRejection, ChunkSource, DownloadError, DownloadEvent, EncryptedChunkError,
     EncryptedChunkSource,
 };
+pub mod bitmap;
 mod receive;
 #[cfg(feature = "mesh-connect")]
 pub mod session;
 mod sparse;
-pub use receive::{BlobLayout, BlobVerifier};
+pub use receive::{BlobLayout, BlobStreamVerifier, BlobVerifier};
 pub use sparse::{
     ChunkAcceptance, ChunkStore, DirectoryChunkStore, SparseBlobReceiver, SparseReceiveError,
 };

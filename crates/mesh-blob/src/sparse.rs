@@ -1,4 +1,4 @@
-use crate::{BlobLayout, BlobVerifier, FileError, chunk_hash};
+use crate::{BlobLayout, BlobVerifier, FileError, bitmap, chunk_hash};
 
 /// Staging storage for one authenticated object version. The host must isolate
 /// different manifests and keep staged data private until final verification.
@@ -36,7 +36,34 @@ pub(crate) enum ChunkIntegrityError {
     HashMismatch,
 }
 
+impl BlobLayout {
+    /// Verify a single chunk using the authenticated digest for this index.
+    /// The host may load one signed page at a time. It owns page authentication,
+    /// progress and final whole-object verification.
+    pub fn verify_chunk(
+        self,
+        index: u32,
+        expected: [u8; 32],
+        bytes: &[u8],
+    ) -> Result<(), FileError> {
+        ChunkSpec {
+            length: self.chunk_len(index)?,
+            hash: expected,
+        }
+        .verify(index, bytes)
+    }
+}
+
 impl ChunkSpec {
+    fn verify(self, index: u32, bytes: &[u8]) -> Result<(), FileError> {
+        self.check(bytes).map_err(|error| match error {
+            ChunkIntegrityError::WrongLength => {
+                FileError::Malformed("chunk length differs from layout".into())
+            }
+            ChunkIntegrityError::HashMismatch => FileError::ChunkHashMismatch(index),
+        })
+    }
+
     pub(crate) fn check(self, bytes: &[u8]) -> Result<(), ChunkIntegrityError> {
         if bytes.len() != self.length as usize {
             return Err(ChunkIntegrityError::WrongLength);
@@ -81,7 +108,7 @@ pub struct SparseBlobReceiver<'a> {
     layout: BlobLayout,
     checksum: [u8; 32],
     hashes: &'a [[u8; 32]],
-    present: Vec<bool>,
+    present: Vec<u8>,
     stored_chunks: u32,
 }
 
@@ -95,11 +122,12 @@ impl<'a> SparseBlobReceiver<'a> {
         if layout.chunk_count() > max_chunks || hashes.len() != layout.chunk_count() as usize {
             return Err(FileError::Malformed("invalid chunk hash count".into()));
         }
+        let bytes = hashes.len().div_ceil(8);
         let mut present = Vec::new();
         present
-            .try_reserve_exact(hashes.len())
+            .try_reserve_exact(bytes)
             .map_err(|_| FileError::Malformed("unable to allocate chunk progress".into()))?;
-        present.resize(hashes.len(), false);
+        present.resize(bytes, 0);
         Ok(Self {
             layout,
             checksum,
@@ -121,11 +149,7 @@ impl<'a> SparseBlobReceiver<'a> {
     }
 
     pub(crate) fn missing_from(&self, start: u32) -> impl Iterator<Item = u32> + '_ {
-        self.present
-            .iter()
-            .enumerate()
-            .skip(start as usize)
-            .filter_map(|(index, present)| (!present).then_some(index as u32))
+        bitmap::missing(&self.present, start..self.layout.chunk_count())
     }
 
     pub(crate) fn chunk_spec(&self, index: u32) -> Result<ChunkSpec, FileError> {
@@ -136,14 +160,7 @@ impl<'a> SparseBlobReceiver<'a> {
     }
 
     fn check(&self, index: u32, bytes: &[u8]) -> Result<(), FileError> {
-        self.chunk_spec(index)?
-            .check(bytes)
-            .map_err(|error| match error {
-                ChunkIntegrityError::WrongLength => {
-                    FileError::Malformed("chunk length differs from layout".into())
-                }
-                ChunkIntegrityError::HashMismatch => FileError::ChunkHashMismatch(index),
-            })
+        self.chunk_spec(index)?.verify(index, bytes)
     }
 
     /// Rebuild sparse progress by checking staged bytes against this manifest.
@@ -152,7 +169,7 @@ impl<'a> SparseBlobReceiver<'a> {
         &mut self,
         store: &mut S,
     ) -> Result<(), SparseReceiveError<S::Error>> {
-        self.present.fill(false);
+        self.present.fill(0);
         self.stored_chunks = 0;
         for index in 0..self.layout.chunk_count() {
             let length = self
@@ -163,7 +180,7 @@ impl<'a> SparseBlobReceiver<'a> {
                 .read(index, length)
                 .map_err(SparseReceiveError::Store)?;
             if bytes.is_some_and(|bytes| self.check(index, &bytes).is_ok()) {
-                self.present[index as usize] = true;
+                bitmap::mark(&mut self.present, index);
                 self.stored_chunks += 1;
             }
         }
@@ -178,13 +195,13 @@ impl<'a> SparseBlobReceiver<'a> {
     ) -> Result<ChunkAcceptance, SparseReceiveError<S::Error>> {
         self.check(index, bytes)
             .map_err(SparseReceiveError::Invalid)?;
-        if self.present[index as usize] {
+        if bitmap::contains(&self.present, index) {
             return Ok(ChunkAcceptance::AlreadyStored);
         }
         store
             .write(index, bytes)
             .map_err(SparseReceiveError::Store)?;
-        self.present[index as usize] = true;
+        bitmap::mark(&mut self.present, index);
         self.stored_chunks += 1;
         Ok(ChunkAcceptance::Stored)
     }

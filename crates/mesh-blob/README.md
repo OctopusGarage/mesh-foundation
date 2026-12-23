@@ -4,6 +4,19 @@ Chunk encryption, integrity verification and bounded blob transfer.
 
 Start with `FileKey` and chunk functions. Optional `mesh-connect` enables session transfer adapters. Hosts provide trusted manifests, stage bytes until verification succeeds and own consent, retention and scheduling.
 
+Use `BlobStreamVerifier` when only the byte length is known. Feed ordered
+bytes with `push`, then call `finish` with the expected SHA-256 digest.
+Replay any retained prefix before appending a resumed transfer.
+For in-memory retries, clone the stream before feeding a range and
+replace the original only after accepting the complete range. Use
+`BlobVerifier::for_layout` when individual chunk lengths must also match.
+
+Use `BlobStreamVerifier::checksum` to generate a commitment from a complete
+local source. Use `finish` to compare received bytes with a known commitment.
+For paged manifests, pass the authenticated digest for one index to
+`BlobLayout::verify_chunk`. The host checks page identity and signature and
+verifies the whole file before publication.
+
 For resumable content, start with `BlobLayout` and `SparseBlobReceiver`.
 Use a dedicated staging directory for each object version. Restore verified
 chunks with `restore`, fetch missing chunks with `download`, and expose

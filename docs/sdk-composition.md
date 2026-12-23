@@ -7,6 +7,43 @@ For a task-to-entry-point choice and the first runnable persistent peer exchange
 start with [first integration](getting-started.md). This guide owns the detailed
 host contracts.
 
+## Packed chunk progress (current checkout only)
+
+Use `mesh_blob::bitmap` for a host-owned checkpoint when chunk proofs arrive
+in pages. Bound indices by the admitted layout before calling `mark`. Index
+zero occupies the low bit of byte zero. Short checkpoints imply missing
+chunks and `count` ignores padding beyond the declared total. Use `missing`
+with a bounded range and `clear` to invalidate failed checks. The host owns
+version binding, proof validation, durable commit and final verification.
+With a complete authenticated digest table, prefer `SparseBlobReceiver`.
+
+## Admission and transient work (current checkout only)
+
+- Use `BlobLayout::chunk_range` after comparing the declared count with the
+  computed count. It returns a byte offset and exact length, including an
+  empty object and a short final chunk.
+- Keep one `mesh_connect::admission::Gate` per resource. Bound gate creation
+  and pending requests at the host. Drop a waiter on cancellation and retain
+  the lease until the admitted operation actually retires. Each priority is
+  FIFO and a waiting ordinary request follows a control turn.
+- Supply a `RetryPolicy` to `mesh_connect::retry::RetrySchedule`. Use one
+  schedule per owner, the original token for completion and a changed route
+  key to invalidate stale hints. Local deferral preserves remote failure
+  history. Route estimates from `timing::Latency` are advisory.
+- Give `signal::SignalQueue` endpoint identities, bounds and the original
+  monotonic deadline. Discard queued signals on loss of the receive lease.
+  Forwarding authorization and durable evidence remain host responsibilities.
+- Call `mesh_mailbox::admission::deposit` after scope authorization and exact
+  record lookup. On `CheckUsage`, read live usage and retry inside the same
+  transaction. Only acknowledge after commit. Use one clock unit per call
+  to `lease_update` and count only active slots.
+- Use `mesh_mailbox::outbox::Route` with canonical endpoint IDs. Keep a
+  possibly submitted intent pinned across restarts. Supply a transfer receipt
+  only after checking its intent, owner and authorization. Recheck before
+  commit. Use `retry_action` to keep recovery from overriding a pause.
+- Web hosts can use `mesh_e2ee::ratchet::Header` and the public receive bounds
+  in `ratchet::state` without passing device secrets across the binding.
+
 ## Select mechanisms, define your own application
 
 | Need | Crate / entry point | Host responsibilities |

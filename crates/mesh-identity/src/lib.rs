@@ -25,3 +25,10 @@ fn random_signing_key() -> SigningKey {
     rand_core::OsRng.fill_bytes(&mut *secret);
     SigningKey::from_bytes(&secret)
 }
+
+pub mod profile;
+const FOUNDATION: profile::IdentityProfile = profile::IdentityProfile {
+    account_domain: b"mesh-foundation-account-v1",
+    device_domain: b"mesh-foundation-node-id-v1",
+    certificate_domain: b"mesh-foundation-device-cert-v1",
+};

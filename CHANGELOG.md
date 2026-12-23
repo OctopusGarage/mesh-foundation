@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.8
+
+- Add shared connection admission, retry timing, mailbox decisions and blob progress APIs for application consumers.
+- Add exact-length blob checksums, paged verification and constant-size stream checkpoints for resumable transfers.
+- Share host-selected identity fingerprints and certificate profiles while preserving consumer-owned authorization.
+- Upgrade all seven coordinated crates together.
+
 ## 0.1.0-alpha.7
 
 - Coordinated integration release of the seven SDK crates. The SDK implementation,
