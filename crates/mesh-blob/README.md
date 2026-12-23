@@ -6,7 +6,9 @@ Start with `FileKey` and chunk functions. Optional `mesh-connect` enables sessio
 
 Use `BlobStreamVerifier` when only the byte length is known. Feed ordered
 bytes with `push`, then call `finish` with the expected SHA-256 digest.
-Replay any retained prefix before appending a resumed transfer. Use
+Replay any retained prefix before appending a resumed transfer.
+For in-memory retries, clone the stream before feeding a range and
+replace the original only after accepting the complete range. Use
 `BlobVerifier::for_layout` when individual chunk lengths must also match.
 
 Use `BlobStreamVerifier::checksum` to generate a commitment from a complete

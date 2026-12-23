@@ -131,3 +131,18 @@ fn generation_requires_exact_size_and_paged_checks_are_independent() {
         .verify_chunk(0, chunk_hash(b""), b"")
         .unwrap();
 }
+
+#[test]
+fn speculative_ranges_do_not_advance_the_accepted_prefix() {
+    let mut accepted = mesh_blob::BlobStreamVerifier::new(6);
+    accepted.push(b"abc").unwrap();
+    let mut rejected = accepted.clone();
+    rejected.push(b"xyz").unwrap();
+    let expected = file_checksum(b"abcdef");
+    assert!(rejected.finish(&expected).is_err());
+    assert_eq!(accepted.remaining(), 3);
+    let mut retry = accepted.clone();
+    retry.push(b"def").unwrap();
+    retry.finish(&expected).unwrap();
+    assert_eq!(accepted.remaining(), 3);
+}

@@ -50,6 +50,10 @@ impl BlobLayout {
 /// Constant-memory verification for a byte stream with no declared frame count.
 /// The caller bounds the size, authenticates the expected digest and decides
 /// when to publish. Frame boundaries and transport progress remain external.
+/// Clone at an accepted boundary to verify a speculative range. Keep the
+/// original until the entire range succeeds. Clones contain only the running
+/// hash state and remaining length.
+#[derive(Clone)]
 pub struct BlobStreamVerifier {
     remaining: u64,
     digest: Sha256,
