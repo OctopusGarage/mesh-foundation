@@ -3,8 +3,8 @@
 ## Release channels
 
 Mesh Foundation uses coordinated versions across seven `mesh-foundation-*`
-packages. All seven packages are published at `0.1.0-alpha.4`; see the
-[GitHub prerelease](https://github.com/OctopusGarage/mesh-foundation/releases/tag/v0.1.0-alpha.4).
+packages. All seven packages are published at `0.1.0-alpha.7`; see the
+[GitHub prerelease](https://github.com/OctopusGarage/mesh-foundation/releases/tag/v0.1.0-alpha.7).
 Public registry uploads expose package source regardless of the GitHub
 repository's visibility.
 
@@ -20,8 +20,8 @@ After the selected version has been published:
 
 ```toml
 [dependencies]
-mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.4" }
-mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.4", default-features = false }
+mesh-identity = { package = "mesh-foundation-identity", version = "=0.1.0-alpha.7" }
+mesh-replication = { package = "mesh-foundation-replication", version = "=0.1.0-alpha.7", default-features = false }
 ```
 
 Rust imports remain `mesh_identity` and `mesh_replication`. Old package names are
