@@ -34,7 +34,7 @@ tokio = { version = "1", features = ["macros", "rt", "time"] }
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Networking_WinSock"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Networking_WinSock"] }
 
 [lib]
 name = "mesh_connect"
